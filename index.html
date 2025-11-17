@@ -1,1 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>For You — Viral Videos</title>
+<style>
+  :root{
+    --bg:#05060a; --card:#071123; --muted:#9fb3ff; --accent:#7b61ff; --white:#eaf0ff;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#02030a,#06102a);font-family:Inter,system-ui,Arial;color:var(--white);-webkit-font-smoothing:antialiased}
+  .app{height:100vh;display:flex;flex-direction:column;align-items:stretch;justify-content:center;overflow:hidden}
+  .viewer{flex:1;position:relative;display:flex;align-items:center;justify-content:center;touch-action:none}
+  .video-slot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  video, iframe{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:cover;border-radius:0}
+  .overlay{
+    position:absolute;right:14px;bottom:18%;width:44%;max-width:420px;display:flex;flex-direction:column;gap:10px;
+    pointer-events:none;
+  }
+  .meta{background:linear-gradient(180deg,rgba(3,6,15,0.0),rgba(3,6,15,0.36));border-radius:14px;padding:14px;pointer-events:auto}
+  .title{font-size:18px;font-weight:700;margin:0 0 6px}
+  .controls{display:flex;gap:8px;align-items:center}
+  .btn{background:rgba(255,255,255,0.06);border:0;padding:8px 12px;border-radius:10px;color:var(--white);cursor:pointer}
+  .small{font-size:13px;color:var(--muted)}
+  .leftbar{position:absolute;left:12px;bottom:18%;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+  .icon-btn{background:rgba(255,255,255,0.04);width:54px;height:54px;border-radius:12px;display:flex;align-items:center;justify-content:center;border:0;color:var(--white);font-weight:600;cursor:pointer}
+  /* top bar */
+  .topbar{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:auto}
+  .logo{font-weight:800;color:var(--accent);font-size:16px}
+  .viewer .ad-banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);max-width:600px;width:90%;height:auto;border-radius:10px;overflow:hidden}
+  /* admin button */
+  .admin-btn{position:fixed;right:16px;bottom:16px;background:var(--accent);color:white;border:0;padding:12px 14px;border-radius:50%;box-shadow:0 10px 30px rgba(123,97,255,0.18);cursor:pointer;z-index:999}
+  /* admin modal */
+  .modal{position:fixed;inset:0;background:rgba(2,6,23,0.75);display:none;align-items:center;justify-content:center;padding:18px;z-index:1000}
+  .modal-card{background:linear-gradient(180deg,#071226,#08142a);width:920px;max-width:98%;border-radius:12px;padding:14px;color:var(--white);box-shadow:0 18px 60px rgba(3,6,15,0.7)}
+  .modal-grid{display:grid;grid-template-columns:1fr 320px;gap:12px}
+  .input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:#041226;color:var(--white)}
+  textarea{min-height:90px;resize:vertical}
+  .list{max-height:420px;overflow:auto;padding:6px;border-radius:8px;background:rgba(255,255,255,0.02)}
+  .list-item{display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;background:linear-gradient(90deg,transparent,transparent);margin-bottom:6px}
+  .thumb{width:72px;height:56px;background:#031024;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .smallmuted{font-size:13px;color:var(--muted)}
+  .footer-note{font-size:13px;color:var(--muted);margin-top:8px}
+  @media(max-width:720px){
+    .overlay{right:12px;left:12px;width:auto;bottom:14%}
+    .viewer .ad-banner{top:10px}
+    .modal-grid{grid-template-columns:1fr;max-height:90vh;overflow:auto}
+    .leftbar{left:8px}
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="viewer" id="viewer">
+    <div id="slots"></div>
+
+    <div class="overlay" id="metaArea" aria-hidden="false">
+      <div class="meta">
+        <div class="title" id="videoTitle">Welcome</div>
+        <div class="controls">
+          <button class="btn" id="likeBtn">❤ Like</button>
+          <button class="btn" id="shareBtn">Share</button>
+          <button class="btn" id="muteToggle">🔈 Mute</button>
+          <div style="flex:1"></div>
+          <div class="smallmuted" id="posInfo">0 / 0</div>
+        </div>
+        <div class="footer-note" id="descArea">Swipe up to see next — tap to pause/play.</div>
+      </div>
+    </div>
+
+    <div class="leftbar" style="pointer-events:auto">
+      <button class="icon-btn" id="prevBtn">⤒</button>
+      <button class="icon-btn" id="nextBtn">⤓</button>
+    </div>
+
+    <div class="topbar">
+      <div class="logo">For You</div>
+      <div class="smallmuted" id="visitorCount">0 viewers</div>
+    </div>
+
+    <!-- ad banner slot -->
+    <div class="ad-banner" id="adBanner" style="display:none"></div>
+  </div>
+</div>
+
+<button class="admin-btn" id="adminOpen">⚙️</button>
+
+<!-- Admin modal -->
+<div class="modal" id="adminModal" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3 style="margin:0">Admin Panel</h3>
+      <div><button class="btn" id="closeAdmin">Close</button></div>
+    </div>
+
+    <div class="modal-grid" style="margin-top:12px">
+      <div>
+        <div id="adminLoginWrap">
+          <label class="smallmuted">Enter admin password</label>
+          <input class="input" id="adminPwdInput" placeholder="password" />
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <button class="btn" id="adminLoginBtn">Login</button>
+            <button class="btn" id="fillExample">Fill example videos</button>
+          </div>
+        </div>
+
+        <div id="adminControls" style="display:none">
+          <label class="smallmuted">Add video (MP4 URL or YouTube link)</label>
+          <input class="input" id="videoUrl" placeholder="https://...mp4 or https://youtu.be/..." />
+          <label class="smallmuted" style="margin-top:8px">Title</label>
+          <input class="input" id="videoTitleInput" placeholder="Short catchy title" />
+          <label class="smallmuted" style="margin-top:8px">Thumbnail (optional URL)</label>
+          <input class="input" id="videoThumbInput" placeholder="https://...jpg" />
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn" id="addVideoBtn">Add Video</button>
+            <button class="btn" id="saveOrderBtn">Save Order</button>
+          </div>
+
+          <h4 style="margin-top:12px">Ad code / Banner (paste ad HTML/JS)</h4>
+          <textarea id="adCodeInput" class="input" placeholder="Paste Adsterra / Ad code here"></textarea>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <button class="btn" id="saveAdBtn">Save Ad</button>
+            <button class="btn" id="clearAdBtn">Clear Ad</button>
+          </div>
+
+          <h4 style="margin-top:12px">Videos</h4>
+          <div class="list" id="videosList"></div>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <button class="btn" id="exportBtn">Export JSON</button>
+            <button class="btn" id="importBtn">Import JSON</button>
+            <input id="importFile" type="file" accept="application/json" style="display:none" />
+          </div>
+
+          <div class="footer-note">Admin password: <strong>imghosty44</strong></div>
+        </div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px">Preview / Controls</h4>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="toggleAutoplay">Autoplay: ON</button>
+          <button class="btn" id="toggleMuteSetting">Default Mute: ON</button>
+        </div>
+        <div style="margin-top:12px">
+          <label class="smallmuted">Visitor count (mock)</label>
+          <input class="input" id="visitorCountInput" value="42" />
+          <div style="height:12px"></div>
+          <label class="smallmuted">Site title</label>
+          <input class="input" id="siteTitleInput" value="For You" />
+        </div>
+
+        <div style="margin-top:12px">
+          <h4 style="margin:0 0 8px">How to use</h4>
+          <div class="smallmuted">
+            - Add MP4 links or YouTube share links. <br/>
+            - Save ad code to show banner on top. <br/>
+            - Use "Export JSON" to backup list. <br/>
+            - For Blogger: paste this whole file in a page with HTML view.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Viral video player single-file app
+   - Data stored in localStorage under key 'fy_videos_v1'
+   - Admin password: imghosty44
+*/
+const ADMIN_PASS = "imghosty44";
+const STORAGE_KEY = "fy_videos_v1";
+const AD_KEY = "fy_ad_v1";
+const SETTINGS_KEY = "fy_settings_v1";
+
+/* default data */
+function defaults(){
+  return {
+    videos: [],
+    settings: { autoplay:true, mute:true, siteTitle:"For You", visitorMock:42 },
+    adCode: ""
+  };
+}
+
+/* storage helpers */
+function loadAll(){ try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || JSON.stringify(defaults())); } catch(e){ return defaults(); } }
+function saveAll(d){ localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+function saveAd(code){ localStorage.setItem(AD_KEY, code || ""); }
+function loadAd(){ return localStorage.getItem(AD_KEY) || ""; }
+function saveSettings(s){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+function loadSettings(){ return JSON.parse(localStorage.getItem(SETTINGS_KEY) || JSON.stringify({autoplay:true,mute:true,siteTitle:"For You",visitorMock:42})); }
+
+/* UI refs */
+const slots = document.getElementById("slots");
+const titleEl = document.getElementById("videoTitle");
+const posInfo = document.getElementById("posInfo");
+const descArea = document.getElementById("descArea");
+const adBanner = document.getElementById("adBanner");
+const visitorCount = document.getElementById("visitorCount");
+
+let state = loadAll();
+let settings = loadSettings();
+let currentIndex = 0;
+let playing = true;
+
+/* Render ad */
+function renderAd(){
+  const code = loadAd();
+  if(!code){ adBanner.style.display = "none"; adBanner.innerHTML = ""; return; }
+  adBanner.style.display = "block";
+  adBanner.innerHTML = code;
+}
+
+/* Build slots for all videos */
+function buildSlots(){
+  slots.innerHTML = "";
+  state.videos.forEach((v, i)=>{
+    const wrap = document.createElement("div");
+    wrap.className = "video-slot";
+    wrap.dataset.index = i;
+    // decide if youtube
+    const isYT = /youtu(be\.com|\.be)/i.test(v.url);
+    if(isYT){
+      // create responsive iframe
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("allow","autoplay; encrypted-media; fullscreen");
+      // Convert various youtube urls to embed
+      let id = v.url.split("v=")[1] || v.url.split("/").pop();
+      if(id && id.indexOf("?")>-1) id = id.split("?")[0];
+      iframe.src = "https://www.youtube.com/embed/" + id + "?rel=0&playsinline=1&enablejsapi=1";
+      iframe.frameBorder = "0";
+      wrap.appendChild(iframe);
+    } else {
+      const vid = document.createElement("video");
+      vid.src = v.url;
+      vid.playsInline = true;
+      vid.loop = true;
+      vid.muted = settings.mute;
+      vid.preload = "auto";
+      vid.setAttribute("playsinline","");
+      vid.style.background = "#000";
+      wrap.appendChild(vid);
+    }
+    // hide by default; show only current
+    wrap.style.display = (i===currentIndex) ? "flex" : "none";
+    slots.appendChild(wrap);
+  });
+  updateMeta();
+}
+
+/* Update meta info */
+function updateMeta(){
+  const v = state.videos[currentIndex];
+  titleEl.innerText = v ? v.title : "No videos yet — open Admin and add videos";
+  posInfo.innerText = (state.videos.length ? (currentIndex+1 + " / " + state.videos.length) : "0 / 0");
+  descArea.innerText = v ? (v.desc||"") : "Add MP4 or YouTube links in Admin";
+  visitorCount.innerText = (settings.visitorMock||0) + " viewers";
+}
+
+/* show index */
+function showIndex(idx){
+  if(state.videos.length===0) return;
+  if(idx < 0) idx = state.videos.length - 1;
+  if(idx >= state.videos.length) idx = 0;
+  // hide old
+  const old = slots.querySelector(".video-slot[style*='display: flex']");
+  if(old) old.style.display = "none";
+  currentIndex = idx;
+  const el = slots.querySelector('.video-slot[data-index="'+idx+'"]');
+  if(el) el.style.display = "flex";
+  // autoplay logic for HTML5 video
+  const vid = el.querySelector("video");
+  if(vid){
+    // pause all other videos
+    slots.querySelectorAll("video").forEach(vv => {
+      try{ if(vv !== vid) vv.pause(); } catch(e){}
+    });
+    if(settings.autoplay){
+      vid.muted = settings.mute;
+      const p = vid.play();
+      if(p && p.catch) p.catch(()=>{/* ignore autoplay block */});
+    }
+  } else {
+    // if iframe (youtube) we cannot control autoplay reliably; nothing to do
+  }
+  updateMeta();
+}
+
+/* next/prev */
+function next(){ showIndex(currentIndex+1); }
+function prev(){ showIndex(currentIndex-1); }
+
+/* touch / swipe handling */
+let startY=0, startTime=0;
+const viewer = document.getElementById("viewer");
+viewer.addEventListener("touchstart", e=>{
+  startY = e.touches[0].clientY;
+  startTime = Date.now();
+}, {passive:true});
+viewer.addEventListener("touchend", e=>{
+  const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : 0;
+  const dy = endY - startY;
+  const dt = Date.now() - startTime;
+  if(Math.abs(dy) > 60 && dt < 600){
+    if(dy < 0) next(); else prev();
+  } else {
+    // treat as tap -> toggle pause/play
+    const el = slots.querySelector('.video-slot[data-index="'+currentIndex+'"]');
+    if(!el) return;
+    const vid = el.querySelector("video");
+    if(vid){
+      if(vid.paused) vid.play(); else vid.pause();
+    } else {
+      // for iframe do nothing
+    }
+  }
+}, {passive:true});
+
+/* keyboard navigation */
+document.addEventListener("keydown", (e)=>{
+  if(e.key === "ArrowDown") next();
+  if(e.key === "ArrowUp") prev();
+  if(e.key === " "){ // space to pause current
+    const el = slots.querySelector('.video-slot[data-index="'+currentIndex+'"]');
+    if(el){
+      const vid = el.querySelector("video");
+      if(vid){ if(vid.paused) vid.play(); else vid.pause(); }
+    }
+  }
+});
+
+/* UI buttons */
+document.getElementById("nextBtn").onclick = next;
+document.getElementById("prevBtn").onclick = prev;
+document.getElementById("likeBtn").onclick = ()=> alert("Liked! (local only)");
+document.getElementById("shareBtn").onclick = ()=>{
+  const v = state.videos[currentIndex];
+  if(!v) return alert("No video to share");
+  const url = v.url;
+  if(navigator.share) navigator.share({title:v.title,url});
+  else prompt("Copy share link:", url);
+};
+document.getElementById("muteToggle").onclick = ()=>{
+  settings.mute = !settings.mute;
+  saveSettings(settings);
+  // apply to current video
+  const el = slots.querySelector('.video-slot[data-index="'+currentIndex+'"]');
+  if(el){
+    const vid = el.querySelector("video");
+    if(vid) vid.muted = settings.mute;
+  }
+  document.getElementById("muteToggle").innerText = settings.mute ? "🔈 Mute" : "🔊 Unmute";
+};
+
+/* admin open */
+const adminOpen = document.getElementById("adminOpen");
+const adminModal = document.getElementById("adminModal");
+const adminLoginWrap = document.getElementById("adminLoginWrap");
+const adminControls = document.getElementById("adminControls");
+adminOpen.onclick = ()=> {
+  adminModal.style.display = "flex";
+  // reset login
+  adminLoginWrap.style.display = "block";
+  adminControls.style.display = "none";
+  document.getElementById("adminPwdInput").value = "";
+};
+/* close admin */
+document.getElementById("closeAdmin").onclick = ()=> { adminModal.style.display = "none"; };
+
+/* login */
+document.getElementById("adminLoginBtn").onclick = ()=>{
+  const p = document.getElementById("adminPwdInput").value || "";
+  if(p !== ADMIN_PASS){ alert("Wrong password"); return; }
+  adminLoginWrap.style.display = "none";
+  adminControls.style.display = "block";
+  populateAdmin();
+};
+
+/* fill example */
+document.getElementById("fillExample").onclick = ()=>{
+  if(!confirm("Fill with a few example videos (public MP4 links + YouTube)?")) return;
+  state.videos = [
+    {url:"https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",title:"Cool flower loop",thumb:"",desc:"Example loop"},
+    {url:"https://www.youtube.com/watch?v=H0Z3_8Yp-9Q",title:"Short funny clip",thumb:"",desc:"YouTube example"}
+  ];
+  saveAll(state);
+  buildSlots();
+  showIndex(0);
+  populateAdmin();
+  alert("Example videos added.");
+};
+
+/* add video */
+document.getElementById("addVideoBtn").onclick = ()=>{
+  const url = document.getElementById("videoUrl").value.trim();
+  const title = (document.getElementById("videoTitleInput").value.trim() || "Untitled");
+  const thumb = document.getElementById("videoThumbInput").value.trim();
+  if(!url) return alert("Add a video URL");
+  state.videos.push({url,title,thumb,desc:""});
+  saveAll(state);
+  buildSlots();
+  showIndex(state.videos.length-1);
+  populateAdmin();
+  document.getElementById("videoUrl").value = "";
+  document.getElementById("videoTitleInput").value = "";
+  document.getElementById("videoThumbInput").value = "";
+};
+
+/* save order (rebuild from list order) */
+document.getElementById("saveOrderBtn").onclick = ()=> {
+  // read list items order
+  const items = Array.from(document.querySelectorAll(".list-item"));
+  const newOrder = items.map(it => state.videos[parseInt(it.dataset.idx)]);
+  state.videos = newOrder;
+  saveAll(state);
+  buildSlots();
+  showIndex(0);
+  populateAdmin();
+  alert("Order saved");
+};
+
+/* save ad */
+document.getElementById("saveAdBtn").onclick = ()=>{
+  const code = document.getElementById("adCodeInput").value || "";
+  saveAd(code);
+  renderAd();
+  alert("Ad saved (stored locally).");
+};
+document.getElementById("clearAdBtn").onclick = ()=>{
+  saveAd("");
+  renderAd();
+  document.getElementById("adCodeInput").value = "";
+};
+
+/* export/import */
+document.getElementById("exportBtn").onclick = ()=>{
+  const data = JSON.stringify(state, null, 2);
+  const blob = new Blob([data], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "videos.json"; a.click(); URL.revokeObjectURL(url);
+};
+document.getElementById("importBtn").onclick = ()=> document.getElementById("importFile").click();
+document.getElementById("importFile").onchange = function(e){
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    try {
+      const imported = JSON.parse(ev.target.result);
+      if(imported.videos) state.videos = imported.videos;
+      saveAll(state);
+      buildSlots(); showIndex(0); populateAdmin();
+      alert("Imported");
+    } catch(err){ alert("Invalid JSON"); }
+  };
+  r.readAsText(f);
+};
+
+/* populate admin video list */
+function populateAdmin(){
+  const list = document.getElementById("videosList");
+  list.innerHTML = "";
+  state.videos.forEach((v,i)=>{
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.dataset.idx = i;
+    item.innerHTML = `
+      <div class="thumb">${v.thumb ? '<img src="'+v.thumb+'" style="width:100%;height:100%;object-fit:cover" />' : '<svg width="40" height="30" viewBox="0 0 24 24" fill="none" style="opacity:0.6"><path d="M5 3v18l15-9L5 3z" fill="#8fa6ff"/></svg>'}</div>
+      <div style="flex:1">
+        <div style="font-weight:700">${v.title}</div>
+        <div class="smallmuted" style="font-size:13px">${v.url}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-left:8px">
+        <button class="btn" data-act="up">↑</button>
+        <button class="btn" data-act="down">↓</button>
+        <button class="btn" data-act="del">Delete</button>
+      </div>
+    `;
+    list.appendChild(item);
+  });
+
+  // attach actions
+  list.querySelectorAll("button").forEach(bt=>{
+    bt.onclick = (ev)=>{
+      const act = bt.dataset.act;
+      const idx = parseInt(bt.closest(".list-item").dataset.idx);
+      if(act === "up" && idx > 0){
+        const tmp = state.videos[idx-1]; state.videos[idx-1] = state.videos[idx]; state.videos[idx] = tmp;
+        saveAll(state); populateAdmin();
+      }
+      if(act === "down" && idx < state.videos.length-1){
+        const tmp = state.videos[idx+1]; state.videos[idx+1] = state.videos[idx]; state.videos[idx] = tmp;
+        saveAll(state); populateAdmin();
+      }
+      if(act === "del"){
+        if(!confirm("Delete this video?")) return;
+        state.videos.splice(idx,1); saveAll(state); buildSlots(); populateAdmin();
+      }
+    };
+  });
+
+  // set ad code input
+  document.getElementById("adCodeInput").value = loadAd();
+  // settings inputs
+  document.getElementById("visitorCountInput").value = settings.visitorMock || 42;
+  document.getElementById("siteTitleInput").value = settings.siteTitle || "For You";
+}
+
+/* save settings toggles */
+document.getElementById("toggleAutoplay").onclick = ()=>{
+  settings.autoplay = !settings.autoplay;
+  saveSettings(settings); document.getElementById("toggleAutoplay").innerText = "Autoplay: " + (settings.autoplay ? "ON" : "OFF");
+};
+document.getElementById("toggleMuteSetting").onclick = ()=>{
+  settings.mute = !settings.mute;
+  saveSettings(settings); document.getElementById("toggleMuteSetting").innerText = "Default Mute: " + (settings.mute ? "ON" : "OFF");
+  // apply immediately
+  const el = slots.querySelector('.video-slot[data-index="'+currentIndex+'"]');
+  if(el){
+    const vid = el.querySelector("video");
+    if(vid) vid.muted = settings.mute;
+  }
+};
+
+/* site title and visitor mock */
+document.getElementById("visitorCountInput").onchange = (e)=>{ settings.visitorMock = parseInt(e.target.value) || 0; saveSettings(settings); visitorCount.innerText = settings.visitorMock + " viewers"; };
+document.getElementById("siteTitleInput").onchange = (e)=>{ settings.siteTitle = e.target.value || "For You"; saveSettings(settings); document.querySelector(".logo").innerText = settings.siteTitle; };
+
+/* initial render */
+if(!state || !state.videos) state = defaults();
+settings = loadSettings();
+document.querySelector(".logo").innerText = settings.siteTitle || "For You";
+renderAd();
+buildSlots();
+showIndex(0);
+
+/* populate admin if it was open */
+populateAdmin();
+
+/* small helper: saveAll on unload to be safe */
+window.addEventListener("beforeunload", ()=> saveAll(state));
+</script>
+</body>
+</html>
 
